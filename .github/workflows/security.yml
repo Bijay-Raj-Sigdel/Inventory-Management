@@ -1,0 +1,56 @@
+name: Security Checks
+
+on:
+  push:
+    branches: [main, master, "feat/**"]
+  pull_request:
+
+jobs:
+  secret-scan:
+    name: Credential Leak Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  backend-sast:
+    name: Bandit & pip-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install security scanners
+        run: pip install bandit pip-audit
+      - name: Run Bandit SAST (SQLi, hardcoded secrets, insecure Django settings)
+        run: bandit -r backend/ -x backend/inventory/migrations,backend/api/migrations,backend/api/tests.py -ll -ii
+      - name: Run pip-audit on backend dependencies
+        run: pip-audit -r backend/requirements.txt
+
+  semgrep:
+    name: Semgrep (Django & SQL Injection)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep rulesets
+        run: semgrep --config p/django --config p/sql-injection --error backend/
+
+  frontend-audit:
+    name: Frontend npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=high

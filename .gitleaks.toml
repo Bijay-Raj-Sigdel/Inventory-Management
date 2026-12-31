@@ -1,0 +1,25 @@
+title = "NRB Hardware IMS gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nrb-service-api-key"
+description = "NRB server-side ServiceApiKey token"
+regex = '''nrb_[0-9a-f]{8}_[A-Za-z0-9_-]{32,}'''
+secretGroup = 0
+tags = ["key", "nrb", "api"]
+
+[allowlist]
+description = "Allow placeholder example env files and fixture/test dummy strings"
+paths = [
+  '''^\.env\.example$''',
+  '''^backend/\.env\.example$''',
+  '''^frontend/nginx\.ssl\.conf\.example$''',
+]
+regexes = [
+  '''change-this-to-a-very-long-and-random-secret-key-in-production''',
+  '''generate_a_long_random_secret_key_here''',
+  '''nrb_secure_password_replace_in_prod''',
+  '''django-insecure-local-dev-only-change-in-production''',
+]
