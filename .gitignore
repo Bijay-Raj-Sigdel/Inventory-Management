@@ -50,6 +50,8 @@ dist-ssr/
 .agents/
 
 # Backups & Temp files
+/backups/
+nrb_dump.sql
 .git-backup/
 *.backup
 *.bak

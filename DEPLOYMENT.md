@@ -10,6 +10,7 @@ How to deploy the system to an on-premise **Linux server** with **Docker Compose
 |---|---|---|
 | `nrb_hardware_frontend` | Nginx. Serves the React app, forwards `/api/`, `/admin/`, and `/static/` to the backend, and applies rate limits | `BIND_IP:FRONTEND_PORT` (port 80 by default) and `127.0.0.1:5173` |
 | `nrb_hardware_backend` | Django on Gunicorn with 3 workers | `127.0.0.1:8000` (the server itself only) |
+| `nrb_hardware_backup` | Saves the database to `BACKUP_DIR` | Not reachable |
 | `nrb_hardware_db` | PostgreSQL 16, with data in the `postgres_data` volume | `127.0.0.1:5432` (the server itself only) |
 
 Users connect only through Nginx, which answers only for the addresses listed in its configuration.
@@ -135,6 +136,7 @@ Set these in `.env`, then run `docker compose up -d` to apply them. `VITE_BASE_U
 | `POSTGRES_DB`, `POSTGRES_USER` | `nrb_hardware_db`, `nrb_user` | Database name and user |
 | `POSTGRES_PORT`, `BACKEND_PORT` | `5432`, `8000` | Ports on `127.0.0.1` |
 | `POSTGRES_SSLMODE` | `prefer` | The bundled database has no TLS, so `require` would fail |
+| `BACKUP_DIR`, `BACKUP_INTERVAL_MINUTES` | `./backups`, `10` | Folder and interval of the [automatic backups](#automatic-backups) |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | Empty | First administrator, created at startup only when no superuser exists |
 | `DEBUG` | `False` | Keep `False` in production |
 | `ALLOWED_HOSTS` | Empty | Comma-separated host names and addresses. Do not use `*` |
@@ -233,7 +235,7 @@ docker compose restart             # restart; does not apply .env changes
 docker compose down                # stop; data is kept
 ```
 
-> ⚠️ `docker compose down -v` also deletes the database.
+> ⚠️ `docker compose down -v` also deletes the database. The next `docker compose up -d` restores it from the [automatic backups](#automatic-backups).
 
 ### Update to the latest version
 
@@ -250,6 +252,22 @@ If you changed tracked files, such as `frontend/nginx.conf`, Git may ask you to 
 ---
 
 ## 💾 Database Backup and Restore
+
+### Automatic backups
+
+The `backup` container saves the database to `BACKUP_DIR` when it starts, every 10 minutes, and during `docker compose down`. It skips the save when nothing has changed. It keeps the 50 newest backups, plus the last one of each of the 60 most recent days with backups.
+
+When the database is created again, for example after `docker compose down -v`, PostgreSQL loads the newest backup before the application starts. If that file is damaged, it tries the next older one. An existing database is never overwritten.
+
+- **Keep the folder safe.** Set `BACKUP_DIR` to a folder outside the project, and copy it to another machine regularly. If the folder is deleted, the backups are gone.
+- **Move to another machine:** copy the folder there and set `BACKUP_DIR` before the first `docker compose up -d`.
+- **Go back to an older backup:** run `docker compose down -v`, move the newer files out of the folder, then run `docker compose up -d`.
+- **Start with an empty database:** run `docker compose down -v`, move all files out of the folder, then run `docker compose up -d`.
+- **Check it:** `docker compose ps` shows `backup` as unhealthy while backups are failing. `docker compose logs db backup` shows what was saved and restored.
+
+The backups contain user accounts and staff contact details, so never commit them to Git. The development setup (`docker-compose.dev.yml`) has no automatic backups.
+
+The commands below make and load a backup by hand.
 
 If you changed `POSTGRES_USER` or `POSTGRES_DB`, use your values in these commands.
 

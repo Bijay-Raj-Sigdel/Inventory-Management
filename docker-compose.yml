@@ -12,11 +12,42 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Runs only when the database is created from scratch: loads the newest backup, if any.
+      - ./db/restore.sh:/docker-entrypoint-initdb.d/10-restore.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nrb_user} -d ${POSTGRES_DB:-nrb_hardware_db}"]
+      # -h makes this wait until a restore has finished; until then only the local socket answers.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-nrb_user} -d ${POSTGRES_DB:-nrb_hardware_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 5m
+
+  # Saves the database to BACKUP_DIR on this machine, outside Docker.
+  backup:
+    image: postgres:16-alpine
+    container_name: nrb_hardware_backup
+    restart: unless-stopped
+    entrypoint: ["bash", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-nrb_hardware_db}
+      PGUSER: ${POSTGRES_USER:-nrb_user}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-10}
+    volumes:
+      - ./db/backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/backup-ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # Time for the final backup during "docker compose down".
+    stop_grace_period: 2m
+    depends_on:
+      db:
+        condition: service_healthy
 
   backend:
     build:
@@ -52,6 +83,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # Makes the backend stop first, so the final backup includes every change.
+      backup:
+        condition: service_started
 
   frontend:
     build:
