@@ -1,0 +1,2 @@
+# Everything needed to run and test the backend. The packages are listed in backend/requirements.txt.
+-r backend/requirements.txt
