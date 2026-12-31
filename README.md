@@ -42,6 +42,8 @@ On each start, the backend applies migrations and collects static files. The fir
 
 ### 3. Create an admin account
 
+The backend creates the first administrator at startup if `DJANGO_SUPERUSER_USERNAME` and `DJANGO_SUPERUSER_PASSWORD` are set in `.env`. To create one by hand instead:
+
 ```bash
 docker compose exec backend python manage.py createsuperuser
 ```

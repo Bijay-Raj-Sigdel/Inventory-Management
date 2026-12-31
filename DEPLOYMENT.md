@@ -4,7 +4,7 @@ How to deploy the system to an on-premise **Linux server** with **Docker Compose
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 | Container | Role | Reachable from |
 |---|---|---|
@@ -32,7 +32,7 @@ newgrp docker
 
 ---
 
-## 🚀 Installation
+## Installation
 
 ### Step 1: Clone the repository
 
@@ -73,6 +73,11 @@ BIND_IP=<server-ip>
 FRONTEND_PORT=80
 VITE_BASE_URL=/api
 
+# First administrator. Put the password in single quotes if it contains $ or #.
+DJANGO_SUPERUSER_USERNAME=<admin username>
+DJANGO_SUPERUSER_PASSWORD=<strong password>
+DJANGO_SUPERUSER_EMAIL=<admin email>
+
 # Only while the site runs over plain HTTP. Remove these when HTTPS is set up.
 SECURE_SSL_REDIRECT=False
 SESSION_COOKIE_SECURE=False
@@ -96,9 +101,13 @@ docker compose up -d --build
 docker compose ps
 ```
 
-The backend waits for PostgreSQL, applies migrations, loads the [seed data](#seed-data) into an empty database, collects static files, and starts Gunicorn.
+The backend waits for PostgreSQL, applies migrations, loads the [seed data](#seed-data) into an empty database, creates the first administrator, collects static files, and starts Gunicorn.
 
-### Step 5: Create the first administrator
+### Step 5: Check the first administrator
+
+The backend creates the administrator from the `DJANGO_SUPERUSER_*` values in `.env` when no superuser exists. `docker compose logs backend` shows the result. Changing these values later does not change an existing account. You can remove the password from `.env` once the account exists.
+
+To create an administrator by hand instead:
 
 ```bash
 docker compose exec backend python manage.py createsuperuser
@@ -115,7 +124,7 @@ Then sign in at `http://<server-ip>/login/`. The Django admin is at `http://<ser
 
 ---
 
-## ⚙️ Settings
+## Settings
 
 Set these in `.env`, then run `docker compose up -d` to apply them. `VITE_BASE_URL` is built into the frontend, so changing it needs `docker compose up -d --build`.
 
@@ -126,6 +135,7 @@ Set these in `.env`, then run `docker compose up -d` to apply them. `VITE_BASE_U
 | `POSTGRES_DB`, `POSTGRES_USER` | `nrb_hardware_db`, `nrb_user` | Database name and user |
 | `POSTGRES_PORT`, `BACKEND_PORT` | `5432`, `8000` | Ports on `127.0.0.1` |
 | `POSTGRES_SSLMODE` | `prefer` | The bundled database has no TLS, so `require` would fail |
+| `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | Empty | First administrator, created at startup only when no superuser exists |
 | `DEBUG` | `False` | Keep `False` in production |
 | `ALLOWED_HOSTS` | Empty | Comma-separated host names and addresses. Do not use `*` |
 | `CSRF_TRUSTED_ORIGINS` | `http://localhost,http://127.0.0.1` | Comma-separated origins, including `http://` or `https://` |
