@@ -255,7 +255,7 @@ If you changed tracked files, such as `frontend/nginx.conf`, Git may ask you to 
 
 ### Automatic backups
 
-The `backup` container saves the database to `BACKUP_DIR` when it starts, every 10 minutes, and during `docker compose down`. It skips the save when nothing has changed. It keeps the 50 newest backups, plus the last one of each of the 60 most recent days with backups.
+The `backup` container saves the database to `BACKUP_DIR` as plain SQL files named by date and time in UTC, such as `nrb_20261231_090146.sql`. It does this when it starts, every 10 minutes, and during `docker compose down`. It skips the save when nothing has changed. It keeps the 50 newest backups, plus the last one of each of the 60 most recent days with backups.
 
 When the database is created again, for example after `docker compose down -v`, PostgreSQL loads the newest backup before the application starts. If that file is damaged, it tries the next older one. An existing database is never overwritten.
 

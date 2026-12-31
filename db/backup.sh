@@ -10,13 +10,18 @@ KEEP_DAYS=60     # plus the last backup of each of this many days
 
 log() { echo "[backup] $*"; }
 
-# The \restrict lines hold a random token, so they differ between identical dumps.
-content() { gunzip -c "$1" | grep -vE '^\\(un)?restrict ' | sha256sum; }
+# Older backups are compressed; new ones are plain SQL.
+read_dump() { case "$1" in *.gz) gunzip -c "$1" ;; *) cat "$1" ;; esac; }
 
-newest() { ls -1 "$DIR"/nrb_*.sql.gz 2>/dev/null | sort | tail -n 1; }
+# The \restrict lines hold a random token, so they differ between identical dumps.
+content() { read_dump "$1" | grep -vE '^\\(un)?restrict ' | sha256sum; }
+
+list() { find "$DIR" -maxdepth 1 -type f \( -name 'nrb_[0-9]*.sql' -o -name 'nrb_[0-9]*.sql.gz' \) | sort; }
+
+newest() { list | tail -n 1; }
 
 prune() {
-  ls -1 "$DIR"/nrb_*.sql.gz | sort -r | awk -v recent="$KEEP_RECENT" -v days="$KEEP_DAYS" '
+  list | sort -r | awk -v recent="$KEEP_RECENT" -v days="$KEEP_DAYS" '
     { day = $0; sub(/.*nrb_/, "", day); day = substr(day, 1, 8) }
     !(day in seen) { seen[day] = 1; if (++n <= days) next }
     NR > recent { print }
@@ -24,21 +29,21 @@ prune() {
 }
 
 backup() {
-  local ready last file tmp="$DIR/.partial.sql.gz"
+  local ready last file tmp="$DIR/.partial.sql"
   ready=$(psql -tAc "SELECT to_regclass('public.django_migrations') IS NOT NULL") || return 1
   if [ "$ready" != "t" ]; then
     log "The database has no tables yet; nothing to save."
     return 0
   fi
 
-  pg_dump --no-owner --no-privileges | gzip -n > "$tmp" || return 1
+  pg_dump --no-owner --no-privileges > "$tmp" || return 1
   last=$(newest)
   if [ -n "$last" ] && [ "$(content "$tmp")" = "$(content "$last")" ]; then
     rm -f "$tmp"
     return 0
   fi
 
-  file="$DIR/nrb_$(date -u +%Y%m%d_%H%M%S).sql.gz"
+  file="$DIR/nrb_$(date -u +%Y%m%d_%H%M%S).sql"
   # restore.sh runs as the postgres user, so that user must be able to read the file.
   chown postgres "$tmp" 2>/dev/null
   chmod 600 "$tmp" 2>/dev/null
@@ -56,13 +61,17 @@ stopping=
 sleeper=
 trap 'stopping=1; [ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null' TERM INT
 
-while [ -z "$stopping" ]; do
+# In a function so that bash reads all of it first: editing this file cannot break a running container.
+main() {
+  while [ -z "$stopping" ]; do
+    run
+    [ -n "$stopping" ] && break
+    sleep "$INTERVAL" &
+    sleeper=$!
+    wait "$sleeper"
+  done
+  log "Stopping; saving a final backup."
   run
-  [ -n "$stopping" ] && break
-  sleep "$INTERVAL" &
-  sleeper=$!
-  wait "$sleeper"
-done
-
-log "Stopping; saving a final backup."
-run
+  exit
+}
+main

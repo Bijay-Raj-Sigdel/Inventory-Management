@@ -2,10 +2,13 @@
 # PostgreSQL runs this only while creating a new, empty database.
 # It loads the newest usable backup from /backups. Without backups it does nothing.
 
+# Older backups are compressed; new ones are plain SQL.
+read_dump() { case "$1" in *.gz) gunzip -c "$1" ;; *) cat "$1" ;; esac; }
+
+# The last lines prove that the file is complete. One transaction means all of it loads, or nothing.
 restore_file() {
-  gunzip -t "$1" &&
-    gunzip -c "$1" | tail -n 20 | grep -q 'PostgreSQL database dump complete' &&
-    gunzip -c "$1" | psql -q -v ON_ERROR_STOP=1 --single-transaction \
+  read_dump "$1" | tail -n 20 | grep -q 'PostgreSQL database dump complete' &&
+    read_dump "$1" | psql -q -v ON_ERROR_STOP=1 --single-transaction \
       -U "$POSTGRES_USER" -d "$POSTGRES_DB" > /dev/null
 }
 
@@ -20,7 +23,7 @@ restore_newest() {
       return 0
     fi
     echo "[restore] WARNING: $(basename "$file") could not be restored; trying an older backup." >&2
-  done <<< "$(ls -1 /backups/nrb_*.sql.gz 2>/dev/null | sort -r)"
+  done <<< "$(find /backups -maxdepth 1 -type f \( -name 'nrb_[0-9]*.sql' -o -name 'nrb_[0-9]*.sql.gz' \) | sort -r)"
 
   if [ -z "$found" ]; then
     echo "[restore] No backups found; starting with a new database."
