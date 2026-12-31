@@ -5,10 +5,11 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils.crypto import get_random_string
 
 ENV = {
     "DJANGO_SUPERUSER_USERNAME": "firstadmin",
-    "DJANGO_SUPERUSER_PASSWORD": "Vq7-plinth-Orbit",
+    "DJANGO_SUPERUSER_PASSWORD": get_random_string(20),
     "DJANGO_SUPERUSER_EMAIL": "admin@example.com",
 }
 
@@ -26,7 +27,7 @@ class EnsureSuperuserTests(TestCase):
     def test_creates_once_and_keeps_existing_password(self):
         self.run_command()
         self.run_command(
-            DJANGO_SUPERUSER_USERNAME="other", DJANGO_SUPERUSER_PASSWORD="Another-pass-92x"
+            DJANGO_SUPERUSER_USERNAME="other", DJANGO_SUPERUSER_PASSWORD=get_random_string(20)
         )
         user = self.superusers().get()
         self.assertEqual(user.username, "firstadmin")
